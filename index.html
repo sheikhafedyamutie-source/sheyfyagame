@@ -1,0 +1,620 @@
+Berikut file HTML tunggal lengkap — cukup simpan sebagai tic-tac-toe.html dan buka di browser. Sudah berisi desain neon biru/ungu, AI (minimax), efek animasi, suara (dihasilkan via Web Audio API), tombol mute, tombol Main Lagi, dan responsive layout. Kode diberi komentar singkat di bagian penting.
+
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>🎯 Tic Tac Toe - Lawan Komputer</title>
+<style>
+  :root{
+    --bg:#070620;
+    --neon-blue:  hsl(225 95% 60%);
+    --neon-purple:hsl(275 85% 60%);
+    --glass: rgba(255,255,255,0.03);
+    --accent-glow: 0 8px 24px rgba(139,92,246,0.18), 0 2px 8px rgba(57,78,255,0.12);
+    --board-size: min(78vmin, 420px);
+    --cell-gap: 12px;
+    --cell-radius: 14px;
+  }
+
+  /* Page layout */
+  * {box-sizing: border-box; -webkit-tap-highlight-color: transparent;}
+  html,body{height:100%}
+  body{
+    margin:0;
+    font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+    background:
+      radial-gradient(60% 40% at 10% 10%, rgba(80,60,200,0.08), transparent 12%),
+      linear-gradient(180deg, rgba(10,8,30,1) 0%, rgba(4,6,20,1) 100%);
+    color:#e6e6f0;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    padding:clamp(14px, 3vmin, 28px);
+    -webkit-font-smoothing:antialiased;
+    -moz-osx-font-smoothing:grayscale;
+  }
+
+  /* Card */
+  .card{
+    width:100%;
+    max-width:880px;
+    background: linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));
+    border-radius:20px;
+    padding:clamp(18px, 2.5vmin, 28px);
+    box-shadow: var(--accent-glow);
+    display:flex;
+    flex-direction:column;
+    gap:16px;
+    align-items:center;
+  }
+
+  /* Header */
+  .header{
+    width:100%;
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    gap:12px;
+  }
+  .title{
+    font-size:clamp(18px, 2.4vmin, 22px);
+    font-weight:700;
+    display:flex;
+    align-items:center;
+    gap:10px;
+    text-shadow: 0 6px 18px rgba(57,78,255,0.12);
+  }
+  .subtitle{
+    font-size:clamp(12px,1.6vmin,14px);
+    color:rgba(255,255,255,0.7);
+  }
+
+  /* Mute button */
+  .controls{
+    display:flex;
+    gap:8px;
+    align-items:center;
+  }
+  .btn {
+    background: linear-gradient(180deg, rgba(255,255,255,0.03), rgba(255,255,255,0.02));
+    border:1px solid rgba(255,255,255,0.04);
+    color:var(--neon-blue);
+    padding:8px 12px;
+    border-radius:12px;
+    cursor:pointer;
+    display:inline-flex;
+    align-items:center;
+    gap:8px;
+    font-weight:600;
+    user-select:none;
+  }
+  .icon {
+    width:18px;height:18px; display:inline-block;
+  }
+
+  /* Board container responsive */
+  .board-wrap{
+    width:100%;
+    display:flex;
+    justify-content:center;
+  }
+  .board{
+    width:var(--board-size);
+    height:var(--board-size);
+    display:grid;
+    grid-template-columns:repeat(3,1fr);
+    grid-template-rows:repeat(3,1fr);
+    gap:var(--cell-gap);
+    padding:var(--cell-gap);
+    background:linear-gradient(180deg, rgba(10,12,40,0.6), rgba(8,6,34,0.5));
+    border-radius:18px;
+    box-shadow: 0 8px 30px rgba(50,30,116,0.25);
+    touch-action: manipulation;
+  }
+
+  .cell{
+    background: linear-gradient(180deg, rgba(255,255,255,0.012), rgba(255,255,255,0.008));
+    border-radius:var(--cell-radius);
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    font-size: clamp(28px, 8vmin, 56px);
+    font-weight:800;
+    color: #fff;
+    cursor:pointer;
+    position:relative;
+    transition: transform 180ms cubic-bezier(.2,.9,.3,1), box-shadow 180ms;
+    -webkit-tap-highlight-color: transparent;
+    user-select:none;
+    border: 1px solid rgba(255,255,255,0.03);
+  }
+  .cell:active { transform: scale(0.98); }
+  /* selection animation */
+  .cell.animate {
+    animation: pop 240ms cubic-bezier(.2,.9,.3,1);
+  }
+  @keyframes pop {
+    0% { transform: scale(0.92); filter:brightness(0.9); }
+    60% { transform: scale(1.06); filter:brightness(1.05); }
+    100% { transform: scale(1); filter:none; }
+  }
+
+  /* Neon outlines for X and O */
+  .cell.x { color: var(--neon-blue); text-shadow: 0 6px 24px rgba(57,78,255,0.18); }
+  .cell.o { color: var(--neon-purple); text-shadow: 0 6px 24px rgba(139,92,246,0.18); }
+
+  /* Win highlight */
+  .cell.win {
+    box-shadow: 0 6px 30px rgba(120,80,255,0.18) inset, 0 8px 32px rgba(120,80,255,0.08);
+    transform: scale(1.04);
+    transition: transform 260ms, box-shadow 260ms;
+  }
+
+  /* Result overlay */
+  .result {
+    position:relative;
+    margin-top:8px;
+    min-height:48px;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+  }
+  .message {
+    font-size:clamp(18px,2.6vmin,22px);
+    padding:12px 18px;
+    border-radius:12px;
+    background: linear-gradient(90deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));
+    border:1px solid rgba(255,255,255,0.04);
+    opacity:0;
+    transform: translateY(8px);
+    transition: opacity 360ms ease, transform 360ms ease;
+    pointer-events:none;
+  }
+  .message.show { opacity:1; transform: translateY(0); pointer-events:auto; }
+
+  .message.win { color:var(--neon-purple); text-shadow:0 10px 28px rgba(139,92,246,0.12); }
+  .message.lose { color:var(--neon-blue); text-shadow:0 10px 28px rgba(57,78,255,0.12); }
+  .message.draw { color:#d7d7e4; }
+
+  /* Play again button shown after finished */
+  .play-again {
+    margin-top:10px;
+    display:none;
+  }
+  .play-again.show { display:inline-flex; }
+
+  /* small footer hint */
+  .hint { font-size:12px; color:rgba(255,255,255,0.5); margin-top:6px; }
+
+  /* Make sure targets are touch-friendly */
+  @media (max-width:420px){
+    .btn { padding:10px; border-radius:14px; font-size:14px; }
+    .cell { border-radius:12px; }
+  }
+</style>
+</head>
+<body>
+  <div class="card" role="application" aria-label="Tic Tac Toe Game">
+    <div class="header">
+      <div>
+        <div class="title">🎯 Tic Tac Toe - Lawan Komputer</div>
+        <div class="subtitle">Pilih kotak untuk mulai (Kamu: X, Komputer: O)</div>
+      </div>
+      <div class="controls">
+        <button id="muteBtn" class="btn" aria-pressed="false" title="Suara">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path id="muteIcon" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.6" d="M11 5L6 9H2v6h4l5 4V5z"></path></svg>
+          <span id="muteLabel">🔊</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="board-wrap">
+      <div id="board" class="board" role="grid" aria-label="Papan permainan 3x3">
+        <!-- 9 cells generated by JS -->
+      </div>
+    </div>
+
+    <div class="result" aria-live="polite">
+      <div id="message" class="message" role="status"></div>
+    </div>
+
+    <div>
+      <button id="playAgain" class="btn play-again" aria-hidden="true">Main Lagi</button>
+      <div class="hint">Responsif: coba ubah ukuran jendela atau main di ponsel.</div>
+    </div>
+  </div>
+
+<script>
+/*
+  Tic Tac Toe single-file game
+  - Human is 'X', AI is 'O' (minimax)
+  - WebAudio for click, victory, background (soft pad)
+  - Responsive layout uses CSS variables and vmin
+*/
+
+/* ---------- Game state ---------- */
+const HUMAN = 'X';
+const AI = 'O';
+let boardState = Array(9).fill(null); // 0..8
+let gameOver = false;
+let audioAllowed = false; // browser may block autoplay; we'll try to start
+let soundOn = true;
+
+/* ---------- DOM ---------- */
+const boardEl = document.getElementById('board');
+const messageEl = document.getElementById('message');
+const playAgainBtn = document.getElementById('playAgain');
+const muteBtn = document.getElementById('muteBtn');
+const muteLabel = document.getElementById('muteLabel');
+const muteIconPath = document.getElementById('muteIcon');
+
+/* create cells */
+for(let i=0;i<9;i++){
+  const cell = document.createElement('div');
+  cell.className = 'cell';
+  cell.setAttribute('data-index', i);
+  cell.setAttribute('role','button');
+  cell.setAttribute('aria-label', 'Kotak ' + (i+1));
+  cell.addEventListener('click', onCellClick, {passive:true});
+  cell.addEventListener('touchstart', ()=>{}, {passive:true});
+  boardEl.appendChild(cell);
+}
+
+/* ---------- Web Audio setup (generate sounds programmatically) ---------- */
+let audioCtx;
+let masterGain, bgGain;
+function initAudio(){
+  if(audioCtx) return;
+  try {
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    masterGain = audioCtx.createGain();
+    masterGain.gain.value = 0.9;
+    masterGain.connect(audioCtx.destination);
+
+    // background pad
+    bgGain = audioCtx.createGain();
+    bgGain.gain.value = soundOn ? 0.03 : 0; // low volume
+    const osc1 = audioCtx.createOscillator();
+    const osc2 = audioCtx.createOscillator();
+    osc1.type = 'sine'; osc2.type = 'sine';
+    osc1.frequency.value = 220;
+    osc2.frequency.value = 110;
+    // gentle detune
+    osc1.detune.value = 10;
+    osc2.detune.value = -10;
+    const bp = audioCtx.createBiquadFilter();
+    bp.type = 'lowpass';
+    bp.frequency.value = 700;
+    // subtle LFO on gain
+    const lfo = audioCtx.createOscillator();
+    const lfoGain = audioCtx.createGain();
+    lfo.frequency.value = 0.12;
+    lfoGain.gain.value = 0.01;
+    lfo.connect(lfoGain);
+    lfoGain.connect(bgGain.gain);
+
+    osc1.connect(bp);
+    osc2.connect(bp);
+    bp.connect(bgGain);
+    bgGain.connect(masterGain);
+
+    osc1.start();
+    osc2.start();
+    lfo.start();
+
+    // Small ambient noise generator (bufferSource) for texture (optional)
+    // We'll skip heavy noise to keep CPU low.
+
+    // keep references to stop on mute/cleanup if necessary
+    audioCtx._bg = {osc1, osc2, lfo};
+    audioAllowed = true;
+  } catch(e){
+    console.warn('Audio init error', e);
+    audioAllowed = false;
+  }
+}
+
+/* play a short click sound */
+function clickSound(){
+  if(!audioAllowed) return;
+  if(!soundOn) return;
+  const ctx = audioCtx;
+  const o = ctx.createOscillator();
+  const g = ctx.createGain();
+  o.type = 'square';
+  o.frequency.value = 880;
+  g.gain.value = 0.0001;
+  o.connect(g);
+  g.connect(masterGain);
+  const now = ctx.currentTime;
+  g.gain.setValueAtTime(0.0001, now);
+  g.gain.exponentialRampToValueAtTime(0.03, now + 0.01);
+  g.gain.exponentialRampToValueAtTime(0.0001, now + 0.18);
+  o.start(now);
+  o.stop(now + 0.2);
+}
+
+/* victory melody */
+function victorySound(){
+  if(!audioAllowed) return;
+  if(!soundOn) return;
+  const ctx = audioCtx;
+  const now = ctx.currentTime;
+  const freqs = [660, 880, 990];
+  let t = 0;
+  freqs.forEach((f,i)=>{
+    const o = ctx.createOscillator();
+    const g = ctx.createGain();
+    o.type = 'sine';
+    o.frequency.value = f;
+    g.gain.value = 0.0001;
+    o.connect(g);
+    g.connect(masterGain);
+    o.start(now + t);
+    g.gain.exponentialRampToValueAtTime(0.06, now + t + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + t + 0.22);
+    o.stop(now + t + 0.24);
+    t += 0.12;
+  });
+}
+
+/* draw/warn sound for draw */
+function drawSound(){
+  if(!audioAllowed) return;
+  if(!soundOn) return;
+  const ctx = audioCtx;
+  const o = ctx.createOscillator();
+  const g = ctx.createGain();
+  o.type = 'sine';
+  o.frequency.value = 220;
+  o.connect(g);
+  g.connect(masterGain);
+  const now = ctx.currentTime;
+  g.gain.setValueAtTime(0.0001, now);
+  g.gain.linearRampToValueAtTime(0.04, now + 0.02);
+  g.gain.linearRampToValueAtTime(0.0001, now + 0.28);
+  o.start(now);
+  o.stop(now + 0.3);
+}
+
+/* ---------- Game logic (minimax) ---------- */
+
+const winLines = [
+  [0,1,2],[3,4,5],[6,7,8],
+  [0,3,6],[1,4,7],[2,5,8],
+  [0,4,8],[2,4,6]
+];
+
+function checkWinner(b){
+  for(const [a,b1,c] of winLines){
+    if(b[a] && b[a] === b[b1] && b[a] === b[c]) return { winner: b[a], line: [a,b1,c] };
+  }
+  if(b.every(Boolean)) return { winner: 'draw' };
+  return null;
+}
+
+// minimax algorithm for unbeatable AI
+function minimax(newBoard, player){
+  const result = checkWinner(newBoard);
+  if(result){
+    if(result.winner === AI) return {score: 10};
+    else if(result.winner === HUMAN) return {score: -10};
+    else return {score: 0};
+  }
+
+  const avail = [];
+  newBoard.forEach((v,i)=>{ if(!v) avail.push(i); });
+
+  const moves = [];
+  for(const i of avail){
+    const move = {};
+    move.index = i;
+    newBoard[i] = player;
+    if(player === AI){
+      const res = minimax(newBoard, HUMAN);
+      move.score = res.score;
+    } else {
+      const res = minimax(newBoard, AI);
+      move.score = res.score;
+    }
+    newBoard[i] = null;
+    moves.push(move);
+  }
+
+  let bestMove;
+  if(player === AI){
+    let bestScore = -Infinity;
+    for(const m of moves){
+      if(m.score > bestScore){ bestScore = m.score; bestMove = m; }
+    }
+  } else {
+    let bestScore = Infinity;
+    for(const m of moves){
+      if(m.score < bestScore){ bestScore = m.score; bestMove = m; }
+    }
+  }
+  return bestMove;
+}
+
+/* ---------- UI update ---------- */
+
+function render(){
+  for(let i=0;i<9;i++){
+    const cell = boardEl.children[i];
+    const val = boardState[i];
+    cell.classList.remove('x','o','win','animate');
+    cell.textContent = '';
+    if(val){
+      cell.classList.add(val === 'X' ? 'x' : 'o');
+      cell.textContent = val;
+      // small animation
+      void cell.offsetWidth;
+      cell.classList.add('animate');
+    }
+  }
+}
+
+function showMessage(text, kind){
+  messageEl.textContent = text;
+  messageEl.className = 'message ' + (kind || '');
+  messageEl.classList.add('show');
+}
+
+function clearMessage(){
+  messageEl.className = 'message';
+  messageEl.textContent = '';
+}
+
+/* ---------- User interactions ---------- */
+
+function onCellClick(e){
+  const idx = Number(e.currentTarget.dataset.index);
+  if(gameOver) return;
+  if(boardState[idx]) return;
+  // Try to initialize audio on first interaction (bypass autoplay restrictions)
+  if(!audioAllowed){
+    try { initAudio(); } catch(e){}
+  }
+  // human move
+  boardState[idx] = HUMAN;
+  clickSound();
+  render();
+  const ended = checkAndHandleEnd();
+  if(!ended){
+    // AI move with slight delay for UX
+    setTimeout(aiMove, 320);
+  }
+}
+
+function aiMove(){
+  if(gameOver) return;
+  // compute best move
+  const move = minimax(boardState.slice(), AI);
+  const idx = (move && move.index !== undefined) ? move.index : // fallback: first empty
+    boardState.findIndex(v=>!v);
+  if(idx >= 0){
+    boardState[idx] = AI;
+    clickSound();
+    render();
+    checkAndHandleEnd();
+  }
+}
+
+/* Check winner and show UI + animations */
+function checkAndHandleEnd(){
+  const res = checkWinner(boardState);
+  if(res){
+    gameOver = true;
+    playAgainBtn.classList.add('show');
+    playAgainBtn.setAttribute('aria-hidden','false');
+    if(res.winner === 'draw'){
+      // animate all cells with subtle flash
+      for(let i=0;i<9;i++){
+        boardEl.children[i].classList.add('win');
+      }
+      showMessage('Seri!', 'draw');
+      drawSound();
+    } else if(res.winner === HUMAN){
+      // highlight winning line
+      res.line.forEach(i=>boardEl.children[i].classList.add('win'));
+      showMessage('Kamu Menang!', 'win');
+      victorySound();
+    } else {
+      res.line.forEach(i=>boardEl.children[i].classList.add('win'));
+      showMessage('Komputer Menang!', 'lose');
+      victorySound();
+    }
+    return true;
+  }
+  return false;
+}
+
+/* Reset game */
+function resetGame(){
+  boardState = Array(9).fill(null);
+  gameOver = false;
+  render();
+  clearMessage();
+  playAgainBtn.classList.remove('show');
+  playAgainBtn.setAttribute('aria-hidden','true');
+}
+
+/* ---------- Buttons ---------- */
+playAgainBtn.addEventListener('click', ()=>{ resetGame(); });
+
+muteBtn.addEventListener('click', ()=>{
+  // attempt to init audio if not
+  if(!audioAllowed) initAudio();
+  soundOn = !soundOn;
+  updateMuteUI();
+  if(audioAllowed){
+    bgGain.gain.value = soundOn ? 0.03 : 0;
+  }
+  // small feedback
+  if(soundOn) clickSound();
+});
+
+/* Update mute icon/label */
+function updateMuteUI(){
+  muteBtn.setAttribute('aria-pressed', (!soundOn).toString());
+  muteLabel.textContent = soundOn ? '🔊' : '🔇';
+  if(soundOn){
+    muteIconPath.setAttribute('d', 'M11 5L6 9H2v6h4l5 4V5z'); // speaker
+  } else {
+    muteIconPath.setAttribute('d', 'M19 5L5 19M5 5l14 14'); // X (muted)
+  }
+}
+
+/* ---------- Auto-start attempt ---------- */
+// Try to init audio and play background softly; browsers may block until user interacts.
+(function tryAutoplay(){
+  try {
+    initAudio();
+    // if audioCtx is suspended, try resume
+    if(audioCtx && audioCtx.state === 'suspended') {
+      audioCtx.resume();
+    }
+    // set background gain according to soundOn
+    if(bgGain) bgGain.gain.value = soundOn ? 0.03 : 0;
+  } catch(e){}
+  updateMuteUI();
+})();
+
+/* ---------- Accessibility & keyboard support ---------- */
+document.addEventListener('keydown', (e)=>{
+  if(e.key === 'r' || e.key === 'R'){
+    resetGame();
+  }
+});
+boardEl.addEventListener('keydown', (e)=>{
+  // allow arrow navigation or numeric keyboard? Keep simple.
+});
+
+/* ---------- Initialize ---------- */
+resetGame();
+
+/* Small: on first touch/click anywhere start audio if possible (help autoplay) */
+function unlockAudioOnce(){
+  if(!audioAllowed){
+    initAudio();
+    if(audioAllowed && !soundOn){
+      // respected mute
+    }
+  }
+  window.removeEventListener('pointerdown', unlockAudioOnce);
+  window.removeEventListener('touchstart', unlockAudioOnce);
+}
+window.addEventListener('pointerdown', unlockAudioOnce, {once:true, passive:true});
+window.addEventListener('touchstart', unlockAudioOnce, {once:true, passive:true});
+
+/* ---------- Helpful visual polish: subtle hovering glow (desktop only) ---------- */
+if(window.matchMedia('(hover:hover)').matches){
+  boardEl.addEventListener('pointerenter', (e)=>{}, {passive:true});
+}
+
+/* ---------- End of script ---------- */
+</script>
+</body>
+</html>
